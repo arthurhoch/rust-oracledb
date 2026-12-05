@@ -55,6 +55,7 @@ use crate::read_buffer::ReadBuffer;
 use crate::response::Response;
 use crate::transport::Transport;
 use crate::write_buffer::WriteBuffer;
+use jiff::Timestamp;
 
 type Aes192CbcDec = cbc::Decryptor<aes::Aes192>;
 type Aes192CbcEnc = cbc::Encryptor<aes::Aes192>;
@@ -148,7 +149,7 @@ impl AuthMessage {
         let peer_addr = transport.peer_addr()?;
         let auth_header = format!(
             "date: {}\n(request-target): {}\nhost: {}:{}",
-            chrono::Utc::now().format("%a, %d %b %Y %H:%M:%S GMT"),
+            Timestamp::now().strftime("%a, %d %b %Y %H:%M:%S GMT").to_string(),
             description.service_name(),
             peer_addr.ip(),
             peer_addr.port()
@@ -339,8 +340,8 @@ impl AuthMessage {
                 _ => crate::enquote_literal(&value),
             }
         } else {
-            let offset_seconds =
-                chrono::Local::now().offset().local_minus_utc();
+            let zoned = Timestamp::now().in_tz("system").unwrap();
+            let offset_seconds = zoned.offset().seconds();
             let tz_hour = offset_seconds / 3600;
             let tz_minute = (offset_seconds - (tz_hour * 3600)) / 60;
             if tz_hour < 0 || tz_minute < 0 {

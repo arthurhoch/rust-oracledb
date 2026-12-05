@@ -51,7 +51,6 @@ use arrow_array::types::UInt32Type;
 use arrow_array::types::UInt64Type;
 use arrow_schema::DataType;
 use arrow_schema::TimeUnit;
-use chrono::Datelike;
 
 use crate::db_type::DbType;
 use crate::db_value::ToDbValue;
@@ -146,7 +145,7 @@ pub(crate) fn validate_column(
             (0..values.len()).any(|row_index| {
                 !values.is_null(row_index)
                     && is_timestamp_out_of_oracle_range(
-                        values.value_as_datetime(row_index),
+                        timestamp_to_year(values.value(row_index), TimeUnit::Second),
                     )
             })
         }
@@ -155,7 +154,7 @@ pub(crate) fn validate_column(
             (0..values.len()).any(|row_index| {
                 !values.is_null(row_index)
                     && is_timestamp_out_of_oracle_range(
-                        values.value_as_datetime(row_index),
+                        timestamp_to_year(values.value(row_index), TimeUnit::Millisecond),
                     )
             })
         }
@@ -164,7 +163,7 @@ pub(crate) fn validate_column(
             (0..values.len()).any(|row_index| {
                 !values.is_null(row_index)
                     && is_timestamp_out_of_oracle_range(
-                        values.value_as_datetime(row_index),
+                        timestamp_to_year(values.value(row_index), TimeUnit::Microsecond),
                     )
             })
         }
@@ -173,7 +172,7 @@ pub(crate) fn validate_column(
             (0..values.len()).any(|row_index| {
                 !values.is_null(row_index)
                     && is_timestamp_out_of_oracle_range(
-                        values.value_as_datetime(row_index),
+                        timestamp_to_year(values.value(row_index), TimeUnit::Nanosecond),
                     )
             })
         }
@@ -187,16 +186,30 @@ pub(crate) fn validate_column(
     }
 }
 
-/// Chrono uses ISO 8601 year numbering: year 0 is 1 BC, so Oracle's
-/// minimum year of 4712 BC corresponds to Chrono year -4711.
-/// This range check accepts Chrono year 0. Oracle has no year 0, so it
-/// must be converted to Oracle year -1 when binding; that conversion
-/// is currently missing.
-/// https://docs.rs/chrono/latest/chrono/struct.NaiveDate.html#calendar-date
+/// Checks if a timestamp is outside Oracle's valid range.
+/// Oracle supports years from 4712 BC to 9999 AD.
 fn is_timestamp_out_of_oracle_range(
-    value: Option<chrono::NaiveDateTime>,
+    year: i32,
 ) -> bool {
-    value.is_none_or(|value| !(-4711..=9999).contains(&value.year()))
+    !(-4711..=9999).contains(&year)
+}
+
+/// Extracts the year from an Arrow timestamp value (in seconds/milliseconds/microseconds/nanoseconds).
+fn timestamp_to_year(value: i64, unit: TimeUnit) -> i32 {
+    let seconds = match unit {
+        TimeUnit::Second => value,
+        TimeUnit::Millisecond => value / 1_000,
+        TimeUnit::Microsecond => value / 1_000_000,
+        TimeUnit::Nanosecond => value / 1_000_000_000,
+    };
+    
+    // Convert to jiff Timestamp and extract year via ZonedDateTime
+    jiff::Timestamp::new(seconds, 0)
+        .unwrap()
+        .in_tz("UTC")
+        .unwrap()
+        .year()
+        .into()
 }
 
 /// Utility function that writes the value found at the specified row index in

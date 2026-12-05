@@ -61,6 +61,7 @@ use crate::constants;
 use crate::error::Error;
 use crate::error::ErrorKind;
 use crate::packet::Packet;
+use jiff::Timestamp;
 
 enum LowLevelTransport {
     Tcp(TcpStream),
@@ -286,8 +287,11 @@ impl Transport {
 
     /// Returns the op header used when displaying packet data.
     fn get_op_header(&self, op: &str) -> String {
-        let formatted_date =
-            chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.6f");
+        let formatted_date = Timestamp::now()
+            .in_tz("system")
+            .unwrap()
+            .strftime("%Y-%m-%d %H:%M:%S.%f")
+            .to_string();
 
         format!(
             "{} {} [op {}] on socket {}",

@@ -65,6 +65,7 @@ use arrow_schema::Field;
 use arrow_schema::Schema;
 use arrow_schema::TimeUnit;
 use rstest::*;
+use jiff::civil::Date;
 
 use common::conn;
 
@@ -306,11 +307,9 @@ fn test_3805(
         .build()?
         .query_arrow(oracledb::BindParameters::default())?;
     assert_eq!(batch.schema(), schema);
-    let expected = chrono::NaiveDate::from_ymd_opt(2026, 1, 2)
-        .unwrap()
-        .and_hms_nano_opt(3, 4, 5, 123_456_789)
-        .unwrap()
-        .and_utc();
+    let expected = jiff::civil::Date::new(2026, 1, 2).unwrap()
+        .at(3, 4, 5, 123_456_789)
+        .in_tz("UTC").unwrap();
     match unit {
         TimeUnit::Second => assert_eq!(
             batch
@@ -319,7 +318,7 @@ fn test_3805(
                 .downcast_ref::<TimestampSecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp()
+            expected.timestamp().as_second()
         ),
         TimeUnit::Millisecond => assert_eq!(
             batch
@@ -328,7 +327,7 @@ fn test_3805(
                 .downcast_ref::<TimestampMillisecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp_millis()
+            expected.timestamp().as_millisecond()
         ),
         TimeUnit::Microsecond => assert_eq!(
             batch
@@ -337,7 +336,7 @@ fn test_3805(
                 .downcast_ref::<TimestampMicrosecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp_micros()
+            expected.timestamp().as_microsecond()
         ),
         TimeUnit::Nanosecond => assert_eq!(
             batch
@@ -346,7 +345,7 @@ fn test_3805(
                 .downcast_ref::<TimestampNanosecondArray>()
                 .unwrap()
                 .value(0),
-            expected.timestamp_nanos_opt().unwrap()
+            expected.timestamp().as_nanosecond() as i64
         ),
     }
     Ok(())
